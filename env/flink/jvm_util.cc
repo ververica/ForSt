@@ -43,13 +43,18 @@ JNIEXPORT void JNICALL JNI_OnUnload(JavaVM* vm, void* reserved) {
 
 void setJVM(JavaVM* jvm) { jvm_.store(jvm); }
 
+static JavaEnv& currentThreadJavaEnv() {
+  thread_local JavaEnv env;
+  return env;
+}
+
 JNIEnv* getJNIEnv(bool attach) {
   JavaVM* jvm = jvm_.load();
   if (jvm == nullptr) {
     return nullptr;
   }
 
-  thread_local JavaEnv env;
+  JavaEnv& env = currentThreadJavaEnv();
   if (env.getEnv() == nullptr) {
     auto status = jvm->GetEnv((void**)&(env.getEnv()), JNI_VERSION_1_8);
     if (attach && (status == JNI_EDETACHED || env.getEnv() == nullptr)) {
@@ -60,5 +65,9 @@ JNIEnv* getJNIEnv(bool attach) {
     }
   }
   return env.getEnv();
+}
+
+bool isCurrentThreadAttachedByForSt() {
+  return currentThreadJavaEnv().needDetach();
 }
 }  // namespace ROCKSDB_NAMESPACE
