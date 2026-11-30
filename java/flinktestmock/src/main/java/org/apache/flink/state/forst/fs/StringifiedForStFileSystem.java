@@ -68,6 +68,9 @@ public class StringifiedForStFileSystem {
   }
 
   public ByteBufferWritableFSDataOutputStream create(String path) throws IOException {
+    if (path.contains("inject-create-failure")) {
+      throw new IOException("Injected create failure for " + path);
+    }
     return fileSystem.create(new Path(path));
   }
 

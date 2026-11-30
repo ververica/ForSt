@@ -21,6 +21,7 @@
 #include <algorithm>
 #include <fstream>
 #include <iostream>
+#include <thread>
 
 #define ASSERT_TRUE(expression)                                               \
   if (!(expression)) {                                                        \
@@ -49,6 +50,8 @@ void EnvFlinkTestSuites::runAllTestSuites() {
   LOG("Stage 4: testGetChildren OK");
   testFileReadAndWrite();
   LOG("Stage 5: testFileReadAndWrite OK");
+  testJavaExceptionOnNativeThread();
+  LOG("Stage 6: testJavaExceptionOnNativeThread OK");
 }
 
 void EnvFlinkTestSuites::setUp() {
@@ -160,6 +163,28 @@ void EnvFlinkTestSuites::testFileReadAndWrite() {
                              &random_access_data, (char*)random_access_scratch);
   ASSERT_TRUE(random_access_data.data() == content2);
   delete[] random_access_scratch;
+}
+
+// A Java exception on a thread that FlinkEnv attached to the JVM (like a
+// background flush or compaction thread) must not break later calls on it.
+void EnvFlinkTestSuites::testJavaExceptionOnNativeThread() {
+  bool failed_create_rejected = false;
+  bool next_create_ok = false;
+  std::thread native_thread([&]() {
+    std::unique_ptr<WritableFile> file;
+    failed_create_rejected =
+        !flink_env_
+             ->NewWritableFile("inject-create-failure", &file, EnvOptions())
+             .ok();
+    next_create_ok =
+        flink_env_->NewWritableFile("after-failure", &file, EnvOptions()).ok();
+    if (next_create_ok) {
+      file->Close();
+    }
+  });
+  native_thread.join();
+  ASSERT_TRUE(failed_create_rejected);
+  ASSERT_TRUE(next_create_ok);
 }
 
 void EnvFlinkTestSuites::generateFile(const std::string& fileName) {

@@ -290,15 +290,25 @@ JavaClassCache::JavaMethodContext JavaClassCache::GetJMethod(
   return cached_java_methods_[cachedJavaMethod];
 }
 
+// Logs and clears the pending exception, then re-throws it only if a Java
+// caller exists. On a thread attached by ForSt (e.g. a background flush or
+// compaction thread) it would stay pending and fail every later JNI call.
+static void RethrowToJavaCaller(JNIEnv* jniEnv) {
+  jthrowable throwable = jniEnv->ExceptionOccurred();
+  jniEnv->ExceptionDescribe();
+  jniEnv->ExceptionClear();
+  if (isCurrentThreadAttachedByForSt()) {
+    jniEnv->DeleteLocalRef(throwable);
+  } else {
+    jniEnv->Throw(throwable);
+  }
+}
+
 IOStatus CurrentStatus(
     const std::function<std::string()>& exceptionMessageIfError) {
   JNIEnv* jniEnv = getJNIEnv();
   if (jniEnv->ExceptionCheck()) {
-    // Throw Exception to Java side, stop any call from Java.
-    jthrowable throwable = jniEnv->ExceptionOccurred();
-    jniEnv->ExceptionDescribe();
-    jniEnv->ExceptionClear();
-    jniEnv->Throw(throwable);
+    RethrowToJavaCaller(jniEnv);
     return IOStatus::IOError(exceptionMessageIfError());
   }
   return IOStatus::OK();
@@ -307,11 +317,7 @@ IOStatus CurrentStatus(
 IOStatus CheckThenError(const std::string& exceptionMessageIfError) {
   JNIEnv* jniEnv = getJNIEnv();
   if (jniEnv->ExceptionCheck()) {
-    // Throw Exception to Java side, stop any call from Java.
-    jthrowable throwable = jniEnv->ExceptionOccurred();
-    jniEnv->ExceptionDescribe();
-    jniEnv->ExceptionClear();
-    jniEnv->Throw(throwable);
+    RethrowToJavaCaller(jniEnv);
   }
   return IOStatus::IOError(exceptionMessageIfError);
 }

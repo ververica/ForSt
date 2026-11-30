@@ -33,6 +33,7 @@ class EnvFlinkTestSuites {
   void testFileOperation();
   void testGetChildren();
   void testFileReadAndWrite();
+  void testJavaExceptionOnNativeThread();
 
   void generateFile(const std::string& fileName);
 };

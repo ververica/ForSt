@@ -45,6 +45,10 @@ void setJVM(JavaVM* jvm);
 
 JNIEnv* getJNIEnv(bool attach = true);
 
+// True if getJNIEnv() attached the current native thread to the JVM, i.e. no
+// Java frame below can receive an exception thrown on it.
+bool isCurrentThreadAttachedByForSt();
+
 static inline std::string parseJavaString(JNIEnv* jni_env,
                                           jstring java_string) {
   const char* chars = jni_env->GetStringUTFChars(java_string, nullptr);
@@ -66,6 +70,8 @@ class JavaEnv {
   JNIEnv*& getEnv() { return env_; }
 
   void setNeedDetach() { need_detach_ = true; }
+
+  bool needDetach() const { return need_detach_; }
 
  private:
   JNIEnv* env_ = nullptr;
